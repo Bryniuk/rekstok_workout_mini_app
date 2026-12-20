@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Workout Tracker</title>
+    <!-- Обязательный скрипт Telegram -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        /* Цвета автоматически берутся из темы Telegram (с запасными тёмными цветами для браузера) */
+        :root {
+            --bg-color: var(--tg-theme-bg-color, #18222d);
+            --secondary-bg: var(--tg-theme-secondary-bg-color, #213040);
+            --text-color: var(--tg-theme-text-color, #ffffff);
+            --hint-color: var(--tg-theme-hint-color, #8b9bb4);
+            --button-color: var(--tg-theme-button-color, #3390ec);
+            --button-text: var(--tg-theme-button-text-color, #ffffff);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 16px;
+            padding-bottom: 84px; /* Отступ снизу под меню */
+        }
+
+        h1 {
+            font-size: 22px;
+            margin-bottom: 16px;
+        }
+
+        h2 {
+            font-size: 16px;
+            margin: 20px 0 10px;
+            color: var(--hint-color);
+        }
+
+        /* Управление вкладками */
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.2s ease;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Карточки и формы */
+        .card {
+            background-color: var(--secondary-bg);
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 12px;
+        }
+
+        label {
+            display: block;
+            font-size: 13px;
+            color: var(--hint-color);
+            margin-bottom: 6px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border-radius: 10px;
+            border: none;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-size: 15px;
+            margin-bottom: 12px;
+            outline: none;
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .row > div {
+            flex: 1;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            background-color: var(--button-color);
+            color: var(--button-text);
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .btn:active {
+            opacity: 0.85;
+        }
+
+        /* Список записанных подходов */
+        .log-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 14px;
+            background-color: var(--secondary-bg);
+            border-radius: 12px;
+            margin-bottom: 8px;
+        }
+
+        .log-title {
+            font-weight: 600;
+            font-size: 15px;
+        }
+
+        .log-meta {
+            font-size: 13px;
+            color: var(--hint-color);
+            margin-top: 2px;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: var(--hint-color);
+            font-size: 14px;
+            padding: 20px 0;
+        }
+
+        /* База знаний */
+        .kb-card {
+            cursor: pointer;
+        }
+
+        .kb-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .badge {
+            font-size: 11px;
+            padding: 4px 8px;
+            border-radius: 8px;
+            background-color: var(--bg-color);
+            color: var(--hint-color);
+            font-weight: 600;
+        }
+
+        .kb-desc {
+            display: none;
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 14px;
+            line-height: 1.45;
+            color: var(--hint-color);
+        }
+
+        .kb-card.open .kb-desc {
+            display: block;
+        }
+
+        /* Нижнее меню навигации */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            background-color: var(--secondary-bg);
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding: 8px 0 12px;
+            z-index: 100;
+        }
+
+        .nav-item {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            background: none;
+            border: none;
+            color: var(--hint-color);
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        .nav-item.active {
+            color: var(--button-color);
+            font-weight: 600;
+        }
+
+        .nav-icon {
+            font-size: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ВКЛАДКА 1: ТРЕНИРОВКА -->
+    <div id="tab-workout" class="tab-content active">
+        <h1>Тренировка</h1>
+
+        <div class="card">
+            <label for="exercise">Упражнение или элемент</label>
+            <input type="text" id="exercise" placeholder="Например: Подтягивания, Передний вис">
+
+            <div class="row">
+                <div>
+                    <label for="value">Повт. / сек.</label>
+                    <input type="number" id="value" placeholder="10" min="0">
+                </div>
+                <div>
+                    <label for="weight">Доп. вес (кг)</label>
+                    <input type="number" id="weight" placeholder="0" min="0" step="0.5">
+                </div>
+            </div>
+
+            <button class="btn" onclick="addSet()">Сохранить подход</button>
+        </div>
+
+        <h2>Сегодняшние подходы</h2>
+        <div id="log-list">
+            <div class="empty-state">Пока нет записей. Добавь первый подход!</div>
+        </div>
+    </div>
+
+    <!-- ВКЛАДКА 2: БАЗА ЗНАНИЙ -->
+    <div id="tab-kb" class="tab-content">
+        <h1>База знаний</h1>
+
+        <div class="card kb-card" onclick="this.classList.toggle('open')">
+            <div class="kb-header">
+                <span class="log-title">Подтягивания</span>
+                <span class="badge">База</span>
+            </div>
+            <div class="kb-desc">
+                <strong>Техника:</strong> хват чуть шире плеч, лопатки сведены и опущены. Тянись грудью к перекладине, избегая сильных рывков корпусом.<br><br>
+                <strong>Подводящие:</strong> австралийские подтягивания, негативные опускания.
+            </div>
+        </div>
+
+        <div class="card kb-card" onclick="this.classList.toggle('open')">
+            <div class="kb-header">
+                <span class="log-title">Передний вис</span>
+                <span class="badge">Статика</span>
+            </div>
+            <div class="kb-desc">
+                <strong>Техника:</strong> тело полностью параллельно земле, руки прямые, мышцы кора и ягодицы напряжены. Дави на перекладину прямыми руками вниз.<br><br>
+                <strong>Подводящие:</strong> вис в группировке (tuck), с одной вытянутой ногой (one leg).
+            </div>
+        </div>
+
+        <div class="card kb-card" onclick="this.classList.toggle('open')">
+            <div class="kb-header">
+                <span class="log-title">Выход на две руки</span>
+                <span class="badge">Динамика</span>
+            </div>
+            <div class="kb-desc">
+                <strong>Техника:</strong> взрывное подтягивание до уровня нижней части груди/живота с последующим быстрым переносом корпуса вперёд и дожимом.<br><br>
+                <strong>Подводящие:</strong> высокие взрывные подтягивания, выходы с резинкой.
+            </div>
+        </div>
+
+        <div class="card kb-card" onclick="this.classList.toggle('open')">
+            <div class="kb-header">
+                <span class="log-title">Большой оборот (солнышко)</span>
+                <span class="badge">Акробатика</span>
+            </div>
+            <div class="kb-desc">
+                <strong>Техника:</strong> вращение вокруг перекладины на прямых руках. Ключевой момент — мощный «хлёст» ногами в нижней точке для выхода в стойку на руках.<br><br>
+                <strong>Важно:</strong> осваивать только в страховочных лямках и над матами.
+            </div>
+        </div>
+    </div>
+
+    <!-- ВКЛАДКА 3: ПРОФИЛЬ -->
+    <div id="tab-profile" class="tab-content">
+        <h1>Профиль</h1>
+        <div class="card">
+            <div class="log-title" id="user-name">Атлет</div>
+            <div class="log-meta" id="user-handle">@username</div>
+        </div>
+        <div class="card">
+            <label>Всего записано подходов</label>
+            <div style="font-size: 28px; font-weight: 700;" id="total-sets">0</div>
+        </div>
+    </div>
+
+    <!-- НИЖНЕЕ МЕНЮ -->
+    <nav class="bottom-nav">
+        <button class="nav-item active" onclick="switchTab('workout', this)">
+            <span class="nav-icon">🏋️</span>
+            <span>Тренировка</span>
+        </button>
+        <button class="nav-item" onclick="switchTab('kb', this)">
+            <span class="nav-icon">📚</span>
+            <span>База</span>
+        </button>
+        <button class="nav-item" onclick="switchTab('profile', this)">
+            <span class="nav-icon">👤</span>
+            <span>Профиль</span>
+        </button>
+    </nav>
+
+    <script>
+        // Инициализация Telegram Mini App
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand(); // Разворачиваем приложение на всю высоту экрана
+
+        // Подставляем имя пользователя из Telegram
+        const user = tg.initDataUnsafe?.user;
+        if (user) {
+            document.getElementById('user-name').textContent = user.first_name + (user.last_name ? ' ' + user.last_name : '');
+            if (user.username) {
+                document.getElementById('user-handle').textContent = '@' + user.username;
+            }
+        }
+
+        // Переключение вкладок
+        function switchTab(tabId, btnElement) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+
+            document.getElementById('tab-' + tabId).classList.add('active');
+            btnElement.classList.add('active');
+
+            // Лёгкая вибрация при переключении
+            if (tg.HapticFeedback) {
+                tg.HapticFeedback.impactOccurred('light');
+            }
+        }
+
+        // Временное сохранение подходов в памяти телефона (позже заменим на Python-сервер)
+        let sets = JSON.parse(localStorage.getItem('workout_sets')) || [];
+        renderSets();
+
+        function addSet() {
+            const exercise = document.getElementById('exercise').value.trim();
+            const value = document.getElementById('value').value;
+            const weight = document.getElementById('weight').value || 0;
+
+            if (!exercise || !value) {
+                tg.showAlert ? tg.showAlert('Введи название упражнения и количество!') : alert('Заполни поля!');
+                return;
+            }
+
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            sets.unshift({ exercise, value, weight, time });
+            localStorage.setItem('workout_sets', JSON.stringify(sets));
+
+            document.getElementById('value').value = '';
+            renderSets();
+
+            if (tg.HapticFeedback) {
+                tg.HapticFeedback.notificationOccurred('success');
+            }
+        }
+
+        function renderSets() {
+            const list = document.getElementById('log-list');
+            document.getElementById('total-sets').textContent = sets.length;
+
+            if (sets.length === 0) {
+                list.innerHTML = '<div class="empty-state">Пока нет записей. Добавь первый подход!</div>';
+                return;
+            }
+
+            list.innerHTML = sets.map(s => `
+                <div class="log-item">
+                    <div>
+                        <div class="log-title">${s.exercise}</div>
+                        <div class="log-meta">${s.time}</div>
+                    </div>
+                    <div class="log-title">
+                        ${s.value} ${s.weight > 0 ? `<span style="color: var(--hint-color); font-size: 13px;">(+${s.weight} кг)</span>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+    </script>
+</body>
+</html>
