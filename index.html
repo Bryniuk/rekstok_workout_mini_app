@@ -318,13 +318,19 @@
     </nav>
 
     <script>
+        <script>
         // Инициализация Telegram Mini App
         const tg = window.Telegram.WebApp;
         tg.ready();
-        tg.expand(); // Разворачиваем приложение на всю высоту экрана
+        tg.expand();
 
-        // Подставляем имя пользователя из Telegram
+        // ВСТАВЬ СЮДА СВОЮ ССЫЛКУ ИЗ ТЕРМИНАЛА (БЕЗ СЛЭША / НА КОНЦЕ!)
+        const API_URL = "https://b139e69658e39a01-92-70-3-105.serveousercontent.com";
+
+        // Получаем данные пользователя (12345 — запасной ID для теста в обычном браузере)
         const user = tg.initDataUnsafe?.user;
+        const userId = user ? user.id : 12345;
+
         if (user) {
             document.getElementById('user-name').textContent = user.first_name + (user.last_name ? ' ' + user.last_name : '');
             if (user.username) {
@@ -340,38 +346,77 @@
             document.getElementById('tab-' + tabId).classList.add('active');
             btnElement.classList.add('active');
 
-            // Лёгкая вибрация при переключении
             if (tg.HapticFeedback) {
                 tg.HapticFeedback.impactOccurred('light');
             }
         }
 
-        // Временное сохранение подходов в памяти телефона (позже заменим на Python-сервер)
-        let sets = JSON.parse(localStorage.getItem('workout_sets')) || [];
-        renderSets();
+        let sets = [];
 
-        function addSet() {
+        // 1. Загружаем подходы с сервера при открытии приложения
+        async function loadSets() {
+            const list = document.getElementById('log-list');
+            list.innerHTML = '<div class="empty-state">Загрузка...</div>';
+
+            try {
+                const response = await fetch(`${API_URL}/sets/${userId}`);
+                if (!response.ok) throw new Error('Ошибка сервера');
+                sets = await response.json();
+                renderSets();
+            } catch (error) {
+                list.innerHTML = '<div class="empty-state">Не удалось подключиться к серверу. Проверь, запущены ли uvicorn и туннель.</div>';
+            }
+        }
+
+        // 2. Отправляем новый подход на сервер
+        async function addSet() {
             const exercise = document.getElementById('exercise').value.trim();
-            const value = document.getElementById('value').value;
-            const weight = document.getElementById('weight').value || 0;
+            const value = parseFloat(document.getElementById('value').value);
+            const weight = parseFloat(document.getElementById('weight').value) || 0;
 
-            if (!exercise || !value) {
+            if (!exercise || isNaN(value)) {
                 tg.showAlert ? tg.showAlert('Введи название упражнения и количество!') : alert('Заполни поля!');
                 return;
             }
 
-            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            sets.unshift({ exercise, value, weight, time });
-            localStorage.setItem('workout_sets', JSON.stringify(sets));
+            try {
+                const response = await fetch(`${API_URL}/sets`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        exercise: exercise,
+                        value: value,
+                        weight: weight
+                    })
+                });
 
-            document.getElementById('value').value = '';
-            renderSets();
+                if (!response.ok) throw new Error('Не удалось сохранить');
 
-            if (tg.HapticFeedback) {
-                tg.HapticFeedback.notificationOccurred('success');
+                document.getElementById('value').value = '';
+                if (tg.HapticFeedback) {
+                    tg.HapticFeedback.notificationOccurred('success');
+                }
+                await loadSets(); // Обновляем список с сервера
+            } catch (error) {
+                tg.showAlert ? tg.showAlert('Ошибка при сохранении!') : alert('Ошибка при сохранении!');
             }
         }
 
+        // 3. Удаляем подход с сервера
+        async function deleteSet(setId) {
+            try {
+                const response = await fetch(`${API_URL}/sets/${setId}`, {
+                    method: 'DELETE'
+                });
+                if (!response.ok) throw new Error('Ошибка удаления');
+                await loadSets();
+            } catch (error) {
+                tg.showAlert ? tg.showAlert('Не удалось удалить запись!') : alert('Ошибка удаления!');
+            }
+        }
+
+        // 4. Отрисовка списка на экране
         function renderSets() {
             const list = document.getElementById('log-list');
             document.getElementById('total-sets').textContent = sets.length;
@@ -385,14 +430,21 @@
                 <div class="log-item">
                     <div>
                         <div class="log-title">${s.exercise}</div>
-                        <div class="log-meta">${s.time}</div>
+                        <div class="log-meta">${s.created_at}</div>
                     </div>
-                    <div class="log-title">
-                        ${s.value} ${s.weight > 0 ? `<span style="color: var(--hint-color); font-size: 13px;">(+${s.weight} кг)</span>` : ''}
+                    <div style="display: flex; align-items: center;">
+                        <div class="log-title">
+                            ${s.value} ${s.weight > 0 ? `<span style="color: var(--hint-color); font-size: 13px;">(+${s.weight} кг)</span>` : ''}
+                        </div>
+                        <button onclick="deleteSet(${s.id})" style="background: none; border: none; color: var(--hint-color); font-size: 16px; cursor: pointer; padding: 4px 8px; margin-left: 8px;">✕</button>
                     </div>
                 </div>
             `).join('');
         }
+
+        // Запускаем загрузку сразу при старте
+        loadSets();
+    </script>
     </script>
 </body>
 </html>
